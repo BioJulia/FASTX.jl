@@ -5,6 +5,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 ## [UNRELEASED]
+* Document reading FASTA and FASTQ files into a reusable record with `read!`
 * Skip comment lines (starting with `;`) before the first FASTA record in the reader, `validate_fasta` and `faidx`
 
 ## [2.1.4]

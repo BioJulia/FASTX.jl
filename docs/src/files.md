@@ -61,6 +61,51 @@ julia> sequence(rec1)
 julia> close(reader)
 ```
 
+You can also supply a reusable record explicitly with `read!(reader, record)`.
+It reads the next record into the supplied `FASTARecord` or `FASTQRecord` and
+returns that same object. Check `eof(reader)` before each read: `read!` throws
+an `EOFError` if no records remain.
+
+For FASTA:
+
+```jldoctest
+julia> FASTAReader(IOBuffer(">A\nTAG\n>B\nAGA")) do reader
+           record = FASTARecord()
+           while !eof(reader)
+               read!(reader, record)
+               println(identifier(record), ": ", sequence(record))
+           end
+           eof(reader)
+       end
+A: TAG
+B: AGA
+true
+```
+
+For FASTQ, use a `FASTQRecord` with a `FASTQReader`:
+
+```jldoctest
+julia> FASTQReader(IOBuffer("@A\nTAG\n+\nIII\n@B\nAGA\n+\nJKL\n")) do reader
+           record = FASTQRecord()
+           while !eof(reader)
+               read!(reader, record)
+               println(identifier(record), ": ", sequence(record), " ", quality(record))
+           end
+           eof(reader)
+       end
+A: TAG III
+B: AGA JKL
+true
+```
+
+Each `read!` overwrites the supplied record, so process its contents before the
+next call. Use `copy(record)` to retain an independent record. Views returned by
+accessors such as `sequence(record)` also refer to the reused storage; use
+`sequence(String, record)` when retaining the sequence alone. The `copy` reader
+keyword controls iteration and is not needed for this explicit `read!` pattern.
+The `do` blocks close the readers when finished; replace the `IOBuffer` with
+`open("input.fasta")` or `open("input.fastq")` to read a file.
+
 When using readers and writers, be careful that they carry their own buffer,
 meaning that the underlying IO may not be updated immediately after reading/writing:
 ```jldoctest
