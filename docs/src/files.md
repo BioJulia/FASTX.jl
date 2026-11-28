@@ -63,16 +63,25 @@ julia> close(reader)
 
 You can also supply a reusable record explicitly with `read!(reader, record)`.
 It reads the next record into the supplied `FASTARecord` or `FASTQRecord` and
-returns that same object. Check `eof(reader)` before each read: `read!` throws
-an `EOFError` if no records remain.
+returns that same object. Call `read!` until it throws `EOFError`, and rethrow
+other errors so malformed input is not silently ignored. The reader may still
+contain line-ending bytes after the last record, so `eof(reader)` alone does
+not guarantee that another record is available.
 
 For FASTA:
 
 ```jldoctest
-julia> FASTAReader(IOBuffer(">A\nTAG\n>B\nAGA")) do reader
+julia> FASTAReader(IOBuffer(">A\nTAG\n>B\nAGA\n\n")) do reader
            record = FASTARecord()
-           while !eof(reader)
-               read!(reader, record)
+           while true
+               try
+                   read!(reader, record)
+               catch err
+                   if err isa EOFError
+                       break
+                   end
+                   rethrow()
+               end
                println(identifier(record), ": ", sequence(record))
            end
            eof(reader)
@@ -85,10 +94,17 @@ true
 For FASTQ, use a `FASTQRecord` with a `FASTQReader`:
 
 ```jldoctest
-julia> FASTQReader(IOBuffer("@A\nTAG\n+\nIII\n@B\nAGA\n+\nJKL\n")) do reader
+julia> FASTQReader(IOBuffer("@A\r\nTAG\r\n+\r\nIII\r\n@B\r\nAGA\r\n+\r\nJKL\r\n")) do reader
            record = FASTQRecord()
-           while !eof(reader)
-               read!(reader, record)
+           while true
+               try
+                   read!(reader, record)
+               catch err
+                   if err isa EOFError
+                       break
+                   end
+                   rethrow()
+               end
                println(identifier(record), ": ", sequence(record), " ", quality(record))
            end
            eof(reader)
