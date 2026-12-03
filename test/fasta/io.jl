@@ -84,6 +84,13 @@ end
     @test result !== record
     @test result == record
     close(copied)
+
+    empty_reader = Reader(IOBuffer(""); record=record, copy=false)
+    @test isnothing(iterate(empty_reader))
+    @test isempty(identifier(record))
+    @test isempty(sequence(record))
+    @test pointer(record.data) == storage
+    close(empty_reader)
 end
 
 @testset "Reader edgecases" begin
