@@ -61,6 +61,38 @@
     end 
 end
 
+@testset "Reuse a reader record" begin
+    record = Record()
+    big = repeat("ACGT", 1024)
+    first_io = IOBuffer(">first\n" * big)
+    first_reader = Reader(first_io; record=record, copy=false)
+    @test first(first_reader) === record
+    @test sequence(record) == big
+    close(first_reader)
+    @test !isopen(first_io)
+    storage = pointer(record.data)
+
+    second_reader = Reader(NoopStream(IOBuffer(">second\nGGT")); record=record, copy=false)
+    @test first(second_reader) === record
+    @test identifier(record) == "second"
+    @test sequence(record) == "GGT"
+    @test pointer(record.data) == storage
+    close(second_reader)
+
+    copied = Reader(IOBuffer(">copied\nGTA"); record=record)
+    result = first(copied)
+    @test result !== record
+    @test result == record
+    close(copied)
+
+    empty_reader = Reader(IOBuffer(""); record=record, copy=false)
+    @test isnothing(iterate(empty_reader))
+    @test isempty(identifier(record))
+    @test isempty(sequence(record))
+    @test pointer(record.data) == storage
+    close(empty_reader)
+end
+
 @testset "Reader edgecases" begin
     good = ">A\nA\n>B\nB"
     # do not accept > in sequence to detect missing newline

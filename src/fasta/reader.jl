@@ -2,7 +2,7 @@
 # ============
 
 """
-    FASTA.Reader(input::IO; index=nothing, copy::Bool=true)
+    FASTA.Reader(input::IO; index=nothing, copy::Bool=true, record=nothing)
 
 Create a buffered data reader of the FASTA file format.
 The reader is a `BioGenerics.IO.AbstractReader`, a stateful iterator of `FASTA.Record`.
@@ -22,6 +22,9 @@ See also: [`FASTA.Record`](@ref), [`FASTA.Writer`](@ref)
   to a fai file.
 * `copy::Bool`: iterating returns fresh copies instead of the same Record. Set to `false`
   for improved performance, but be wary that iterating mutates records.
+* `record`: Optional `FASTA.Record` used as the reader's mutable buffer.
+  Reuse it across readers that are used sequentially. With `copy=false`,
+  advancing a reader overwrites the record returned on the previous iteration.
 
 # Examples
 ```jldoctest
@@ -37,6 +40,18 @@ julia> foreach(println, map(sequence, records))
 TAG
 AGA
 ```
+
+```jldoctest
+julia> buffer = FASTARecord();
+
+julia> for bases in ("TAG", "AGA")
+           rdr = FASTAReader(IOBuffer(">example\\n" * bases); record=buffer, copy=false)
+           println(sequence(first(rdr)))
+           close(rdr)
+       end
+TAG
+AGA
+```
 """
 mutable struct Reader{S <: TranscodingStream} <: BioGenerics.IO.AbstractReader
     const stream::S
@@ -48,14 +63,18 @@ mutable struct Reader{S <: TranscodingStream} <: BioGenerics.IO.AbstractReader
     index::Union{Index, Nothing}
     copy::Bool
 
-    function Reader{T}(io::T, index::Union{Index, Nothing}, copy::Bool) where {T <: TranscodingStream}
-        record = unsafe_new_record(Vector{UInt8}(undef, 2048), Int32(0), Int32(0), 0)
+    function Reader{T}(io::T, index::Union{Index, Nothing}, copy::Bool,
+                       record::Union{Record, Nothing}=nothing) where {T <: TranscodingStream}
+        if record === nothing
+            record = unsafe_new_record(Vector{UInt8}(undef, 2048), Int32(0), Int32(0), 0)
+        end
         new{T}(io, record, 1, 1, index, copy)
     end
 end
 
-function Reader(io::TranscodingStream; index::Union{Index, Nothing, IO, AbstractString}=nothing, copy::Bool=true)
-    index!(Reader{typeof(io)}(io, nothing, copy), index)
+function Reader(io::TranscodingStream; index::Union{Index, Nothing, IO, AbstractString}=nothing,
+                copy::Bool=true, record::Union{Record, Nothing}=nothing)
+    index!(Reader{typeof(io)}(io, nothing, copy, record), index)
 end
 
 Reader(io::IO; kwargs...) = Reader(NoopStream(io); kwargs...)
