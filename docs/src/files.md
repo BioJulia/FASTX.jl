@@ -61,6 +61,67 @@ julia> sequence(rec1)
 julia> close(reader)
 ```
 
+You can also supply a reusable record explicitly with `read!(reader, record)`.
+It reads the next record into the supplied `FASTARecord` or `FASTQRecord` and
+returns that same object. Call `read!` until it throws `EOFError`, and rethrow
+other errors so malformed input is not silently ignored. The reader may still
+contain line-ending bytes after the last record, so `eof(reader)` alone does
+not guarantee that another record is available.
+
+For FASTA:
+
+```jldoctest
+julia> FASTAReader(IOBuffer(">A\nTAG\n>B\nAGA\n\n")) do reader
+           record = FASTARecord()
+           while true
+               try
+                   read!(reader, record)
+               catch err
+                   if err isa EOFError
+                       break
+                   end
+                   rethrow()
+               end
+               println(identifier(record), ": ", sequence(record))
+           end
+           eof(reader)
+       end
+A: TAG
+B: AGA
+true
+```
+
+For FASTQ, use a `FASTQRecord` with a `FASTQReader`:
+
+```jldoctest
+julia> FASTQReader(IOBuffer("@A\r\nTAG\r\n+\r\nIII\r\n@B\r\nAGA\r\n+\r\nJKL\r\n")) do reader
+           record = FASTQRecord()
+           while true
+               try
+                   read!(reader, record)
+               catch err
+                   if err isa EOFError
+                       break
+                   end
+                   rethrow()
+               end
+               println(identifier(record), ": ", sequence(record), " ", quality(record))
+           end
+           eof(reader)
+       end
+A: TAG III
+B: AGA JKL
+true
+```
+
+Each `read!` overwrites the supplied record, so process its contents before the
+next call. Use `copy(record)` to retain an independent record. Views returned by
+accessors such as `sequence(record)` also refer to the reused storage; use
+`sequence(String, record)` when retaining the sequence alone. The `copy` reader
+keyword controls iteration and is not needed for this explicit `read!` pattern.
+The `do` blocks close the readers when finished; replace the `IOBuffer` with
+`open("input.fasta")` or `open("input.fastq")` to read a file.
+
 When using readers and writers, be careful that they carry their own buffer,
 meaning that the underlying IO may not be updated immediately after reading/writing:
 ```jldoctest
